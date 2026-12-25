@@ -1,201 +1,238 @@
+"""The AI service: indexing, search and answers. Only the backend talks to it."""
 import base64
 import gzip
+import hmac
 import json
+import re
+import threading
+from collections import OrderedDict
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks
-from pydantic import BaseModel
-from vector_store import is_already_indexed, index_functions, query_collection, delete_collection, get_function_index
-from llm import ask_llm, model
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
-app = FastAPI()
+import embedder
+import llm
+import store
+from retrieval import find, is_broad, tour
+from settings import SERVICE_TOKEN
 
-# Tracks background indexing jobs: repo_name -> "indexing" | "indexed" | "failed".
-# In-memory is fine — a restart wipes the (ephemeral) vector store too, and
-# /index-status falls back to checking the store directly.
-_index_status = {}
+if not SERVICE_TOKEN:
+    print("AI_SERVICE_TOKEN is not set, so anyone who can reach this service can use it. Set it before deploying.")
 
 
-def _run_indexing(repo_name: str, extracted_functions: list):
-    try:
-        index_functions(repo_name, extracted_functions)
-        _index_status[repo_name] = "indexed"
-    except Exception as e:
-        print(f"Background indexing failed for {repo_name}: {e}")
-        _index_status[repo_name] = "failed"
+def check_token(x_service_token: str = Header(default="")):
+    if SERVICE_TOKEN and not hmac.compare_digest(x_service_token, SERVICE_TOKEN):
+        raise HTTPException(status_code=401, detail="Not allowed.")
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+private = [Depends(check_token)]
+
 
 class IndexRequest(BaseModel):
-    repo_name: str
-    # Plain list (local dev) or gzip+base64 (production — raw source code in
-    # the body trips hosting-provider WAFs, so the backend sends it opaque).
-    extracted_functions: list = []
-    extracted_functions_b64: str | None = None
+    repo_name: str = Field(max_length=200)
+    commit: str = Field(min_length=7, max_length=64)
+    reader: int = 1
+    # gzip + base64. Raw source code in a request body looks like an attack to
+    # the firewall in front of the host, which then blocks it.
+    payload_b64: str
 
-class QueryRequest(BaseModel):
-    repo_name: str
+
+class Turn(BaseModel):
     question: str
-
-# 🔥 NEW MODEL
-class EvolutionRequest(BaseModel):
-    history: list
+    answer: str
 
 
-@app.delete("/index/{repo_name}")
-def force_reindex(repo_name: str):
-    delete_collection(repo_name)
-    _index_status.pop(repo_name, None)
-    return {"status": "deleted", "message": f"Collection for {repo_name} deleted. Re-analyze to re-index."}
+class AskRequest(BaseModel):
+    repo_name: str = Field(max_length=200)
+    question: str = Field(min_length=1, max_length=2000)
+    history: list[Turn] = []
+
+
+class HistoryRequest(BaseModel):
+    name: str
+    file: str
+    commits: list[dict]
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "message": "AI service running"}
+    return {"status": "ok"}
 
 
-@app.post("/index")
-def index_repo(request: IndexRequest, background_tasks: BackgroundTasks):
-    if is_already_indexed(request.repo_name):
-        print(f"{request.repo_name} already indexed, skipping")
-        _index_status[request.repo_name] = "indexed"
-        return {
-            "status": "already_indexed",
-            "message": f"{request.repo_name} was already indexed. Using cached index."
-        }
-
-    extracted = request.extracted_functions
-    if request.extracted_functions_b64:
-        try:
-            extracted = json.loads(gzip.decompress(base64.b64decode(request.extracted_functions_b64)))
-        except Exception:
-            raise HTTPException(status_code=400, detail="Invalid extracted_functions_b64 payload.")
-
-    if not extracted:
-        raise HTTPException(status_code=400, detail="No functions to index.")
-
-    # Don't start a second job for a repo that's already being indexed.
-    if _index_status.get(request.repo_name) == "indexing":
-        return {
-            "status": "indexing",
-            "message": f"{request.repo_name} is already being indexed."
-        }
-
-    # Embed in the background and return immediately. Embedding can take
-    # minutes on small instances, and hosting proxies kill long requests —
-    # callers poll GET /index-status/{repo_name} until it flips to "indexed".
-    _index_status[request.repo_name] = "indexing"
-    background_tasks.add_task(_run_indexing, request.repo_name, extracted)
-
-    return {
-        "status": "indexing",
-        "message": f"Indexing {request.repo_name} in the background."
-    }
-
-
-@app.get("/index-status/{repo_name}")
-def index_status(repo_name: str):
-    status = _index_status.get(repo_name)
-    if status is None:
-        # No in-memory record (e.g. the service restarted) — check the store.
-        status = "indexed" if is_already_indexed(repo_name) else "not_indexed"
-    return {"repo_name": repo_name, "status": status}
-
-
-@app.post("/query")
-def query_repo(request: QueryRequest):
-    if not is_already_indexed(request.repo_name):
-        raise HTTPException(
-            status_code=400,
-            detail="This repository's index isn't ready (it may still be indexing, or the server restarted). Please re-analyze the repo from the home page."
-        )
-
-    chunks = query_collection(request.repo_name, request.question, top_k=10)
-
+@app.post("/index", dependencies=private)
+def index_repo(request: IndexRequest, background: BackgroundTasks):
+    if store.is_current(request.repo_name, request.commit, request.reader):
+        return store.status(request.repo_name)
+    try:
+        payload = json.loads(gzip.decompress(base64.b64decode(request.payload_b64)))
+        chunks, overview = payload["chunks"], payload["overview"]
+    except Exception as error:
+        raise HTTPException(status_code=400, detail="The repo data could not be read.") from error
     if not chunks:
-        raise HTTPException(
-            status_code=404,
-            detail="No relevant code found for this question."
-        )
+        raise HTTPException(status_code=422, detail="There is no code here that can be read yet.")
 
-    SKIP_FOLDERS = ['test/', 'tests/', 'examples/', '__tests__', '.test.', '.spec.', 'fixtures/']
+    store.announce(request.repo_name, request.commit)
+    background.add_task(store.build, request.repo_name, request.commit, overview, chunks, request.reader)
+    return store.status(request.repo_name)
 
-    source_chunks = [
-        c for c in chunks
-        if not any(skip in c['metadata']['file_path'] for skip in SKIP_FOLDERS)
-    ]
 
-    final_chunks = source_chunks[:5] if source_chunks else chunks[:5]
+@app.get("/index-status/{repo_name}", dependencies=private)
+def index_status(repo_name: str):
+    return store.status(repo_name)
 
-    from google.api_core.exceptions import ResourceExhausted
+
+@app.delete("/index/{repo_name}", dependencies=private)
+def delete_index(repo_name: str):
+    if not SERVICE_TOKEN:
+        raise HTTPException(status_code=403, detail="Set AI_SERVICE_TOKEN to allow this.")
+    store.forget(repo_name)
+    return {"status": "deleted"}
+
+
+# Finished answers to stand-alone questions, so a repeat costs nothing.
+_answers: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _source(n: int, chunk: dict) -> dict:
+    return {"n": n, **{k: chunk[k] for k in ("kind", "file", "name", "startLine", "endLine", "segments")}}
+
+
+# One introduction per version of a repo. Kept in memory: it costs one AI call.
+_intros: OrderedDict[tuple, dict] = OrderedDict()
+_writing: dict[tuple, threading.Lock] = {}  # one lock per repo, so repos don't wait for each other
+
+
+# "What if that fails?" only makes sense after the question before it. "How are
+# passwords stored?" doesn't need it, so there is nothing to work out first.
+LEANS_ON_HISTORY = re.compile(
+    r"\b(it|its|that|this|these|those|they|them|their|there|same|also|instead|else|above|previous|one|ones|again|then)\b"
+    r"|^\s*(and|but|so|or|why|what about|how about|what if|really|ok)\b|^\W*(\S+\s*){1,4}$", re.I)
+
+
+def more_to_ask(offered: list[dict], index, asked: set[str]) -> list[dict]:
+    """Fills a gap in the suggestions with a question from the introduction."""
+    intro = _intros.get((index.repo, index.commit, index.reader))
+    if intro is None or any(o["about"] == "elsewhere" for o in offered):
+        return offered
+    taken = asked | {o["question"].lower() for o in offered}
+    spare = next((q for q in intro["questions"][2:] if q.lower() not in taken), None)
+    return [*offered[:1], {"about": "elsewhere", "question": spare}, *offered[1:]] if spare else offered
+
+
+def answer(request: AskRequest):
+    """Yields what happens, one event at a time."""
+    index = store.load(request.repo_name)
+    if index is None:
+        yield {"type": "error", "code": "not_indexed", "message": "This repo has to be read again before you can ask about it."}
+        return
+
+    question = request.question.strip()
+    history = [t.model_dump() for t in request.history][-3:]
+    for turn in history:
+        turn["answer"] = turn["answer"][:1500]
+    state = store.status(request.repo_name)
+    ready = state["status"] == "ready"
+
+    key = (request.repo_name, index.commit, ready, question.lower())
+    if not history and key in _answers:
+        _answers.move_to_end(key)
+        yield from _answers[key]
+        return
+
+    # One extra AI call, only when it earns its keep: to work out what a
+    # follow-up refers to, or to help keyword search where vectors are missing.
+    # A question about the whole repo is answered from its key pieces, so there
+    # are no words to guess.
+    asked, terms, vector = question, [], None
+    whole = is_broad(question)
+    covered = store.coverage(index) > 0.8
+    if (history and LEANS_ON_HISTORY.search(question)) or not (covered or whole):
+        prepared = llm.prepare(question, history, index.overview)
+        asked, terms = prepared["question"], prepared["terms"]
+    if state["embedded"]:
+        try:
+            vector = embedder.embed_question(asked)
+        except Exception as error:  # noqa: BLE001 - keywords still work
+            print(f"Searching by keyword only: {str(error)[:120]}")
+            if not (terms or whole):
+                terms = llm.prepare(asked, [], index.overview)["terms"]
+
+    # The rewritten question can lose the wording that shows it's a broad one.
+    found, broad = find(index, asked, vector, terms, broad=whole)
+    readme = next((c for c in index.chunks if c["pinned"]), None)
+    if readme and readme not in found:
+        found.append(readme)
+    sources = [_source(n, c) for n, c in enumerate(found, 1)]
+    events = [{"type": "sources", "sources": sources}]
+    yield events[0]
 
     try:
-        result = ask_llm(request.question, final_chunks)
-    except ResourceExhausted:
-        raise HTTPException(
-            status_code=429,
-            detail="API Rate Limit Exceeded. Please wait a minute and try again."
-        )
-    except Exception as e:
-        print(f"LLM Error: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Failed to generate AI response. Please try again."
-        )
+        text = ""
+        for kind, piece in llm.split_stream(llm.stream_text(llm.build_prompt(question, found, index.overview, history, broad))):
+            if kind == "text":
+                text += piece
+                yield {"type": "text", "text": piece}
+            elif kind == "restart":
+                text = ""
+                yield {"type": "restart"}
+            elif not text.strip():
+                raise llm.AnswerError("failed", "The AI model returned an empty answer. Ask again.")
+            else:
+                extras = llm.read_extras(piece, found, (question, *(t["question"] for t in history)), text)
+                if len(extras["flow"]["nodes"]) < llm.ENOUGH_STEPS:
+                    # The reader has the answer by now. Take a moment for the flow.
+                    second = llm.draw_flow(asked, text, found, index.overview, broad)
+                    if len(second["nodes"]) > len(extras["flow"]["nodes"]):
+                        extras["flow"] = second
+                extras["next"] = more_to_ask(extras["next"], index, {question.lower(), *(t["question"].lower() for t in history)})
+                done = {"type": "done", "commit": index.commit, **extras}
+                yield done
+                events += [{"type": "text", "text": text}, done]
+    except llm.AnswerError as error:
+        yield {"type": "error", "code": error.code, "message": error.message}
+        return
+    except Exception as error:  # noqa: BLE001 - the reader needs an ending either way
+        print(f"Answer failed: {error}")
+        yield {"type": "error", "code": "failed", "message": "Something broke while writing the answer. Ask again."}
+        return
 
-    # Ground execution-flow node line ranges against real indexed metadata so
-    # clicking a node always scrolls to the correct lines in the File Viewer.
-    flow = result.get("execution_flow") or {"nodes": [], "edges": []}
-    fn_index = get_function_index(request.repo_name)
-    for node in flow.get("nodes", []):
-        fp = node.get("file")
-        fnm = node.get("functionName")
-        if fp and fnm:
-            grounded = fn_index.get(f"{fp}::{fnm}")
-            if grounded:
-                node["startLine"] = grounded["startLine"]
-                node["endLine"] = grounded["endLine"]
-
-    return {
-        "answer": result["answer"],
-        "source_files": result["source_files"],
-        "source_functions": result["source_functions"],
-        "execution_flow": flow
-    }
+    if not history:
+        _answers[key] = events
+        while len(_answers) > 200:
+            _answers.popitem(last=False)
 
 
-# 🔥 NEW ENDPOINT: Evolution Summary
-@app.post("/evolution-summary")
-def evolution_summary(request: EvolutionRequest):
-    if not request.history:
-        return {"summary": "No evolution data available."}
+@app.post("/ask", dependencies=private)
+def ask(request: AskRequest):
+    lines = (json.dumps(event, ensure_ascii=False) + "\n" for event in answer(request))
+    return StreamingResponse(lines, media_type="application/x-ndjson", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
-    # remove empty previews
-    cleaned = [h for h in request.history if h.get("preview")]
 
-    # limit to avoid token overflow
-    cleaned = cleaned[:15]
+@app.get("/intro/{repo_name}", dependencies=private)
+def intro(repo_name: str):
+    index = store.load(repo_name)
+    if index is None:
+        raise HTTPException(status_code=404, detail="This repo has to be read first.")
+    key = (repo_name, index.commit, index.reader)
+    with _writing.setdefault(key, threading.Lock()):  # two visitors at once still make one call
+        if key not in _intros:
+            try:
+                _intros[key] = llm.introduce(tour(index, ""), index.overview)
+            except llm.AnswerError as error:
+                raise HTTPException(status_code=503, detail=error.message) from error
+            while len(_intros) > 100:
+                _intros.popitem(last=False)
+        _writing.pop(key, None)
+        return _intros[key]
 
-    history_text = ""
-    for h in cleaned:
-        history_text += f"- {h['changeType']}: {h['preview']}\n"
 
-    prompt = f"""
-You are analyzing how a function evolved over time.
-
-Here are code changes:
-{history_text}
-
-Summarize how this function evolved in 2-3 concise sentences.
-Focus on improvements, refactoring, or behavior changes.
-"""
-
+@app.post("/history-summary", dependencies=private)
+def history_summary(request: HistoryRequest):
+    if not request.commits:
+        return {"summary": ""}
     try:
-        response = model.generate_content(prompt)
-
-        return {
-            "summary": response.text
-        }
-
-    except Exception as e:
-        print("Evolution summary error:", str(e))
-        return {
-            "summary": "Failed to generate summary."
-        }
+        return {"summary": llm.summarize_history(request.name, request.file, request.commits)}
+    except llm.AnswerError as error:
+        raise HTTPException(status_code=429 if error.code == "busy" else 502, detail=error.message) from error
