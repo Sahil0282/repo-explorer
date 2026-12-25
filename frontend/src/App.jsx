@@ -1,16 +1,34 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary'
 import LandingPage from './pages/LandingPage'
-import ChatPage from './pages/ChatPage'
+import NotFoundPage from './pages/NotFoundPage'
+import { recentRepos } from './lib/chatStorage'
+import { repoPath } from './lib/repo'
 
-function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/chat" element={<ChatPage />} />
-      </Routes>
-    </BrowserRouter>
-  )
+// The workspace brings the syntax highlighter and the diagram library with it,
+// so it only loads once someone opens a repo.
+const RepoPage = lazy(() => import('./pages/RepoPage'))
+
+// The workspace used to live at /chat.
+function OldAddress() {
+  const [last] = recentRepos()
+  return <Navigate to={last ? repoPath(last.repoName) : '/'} replace />
 }
 
-export default App
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Suspense fallback={<div className="min-h-screen bg-paper" />}>
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/r/:owner/:repo" element={<RepoPage />} />
+            <Route path="/chat" element={<OldAddress />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </ErrorBoundary>
+  )
+}
