@@ -7,6 +7,7 @@ service/venv/
 venv/
 .venv/
 service/chroma_store/
+chroma_store/
 service/__pycache__/
 .env
 backend/.env
@@ -22,3 +23,5 @@ build/
 !docs/screenshots/*.png
 *.md
 !README.md
+service/evals/.cache/
+.pytest_cache/
