@@ -2,139 +2,228 @@
 @tailwind components;
 @tailwind utilities;
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root {
+  /* Syntax colours. Shiki and the pre-tokenised landing excerpt both use these.
+     All of them hold 4.5:1 on paper, on the stripe and on the marker. */
+  --code-foreground: #12241a;
+  --code-token-keyword: #0b5a8a;
+  --code-token-string: #7a3b00;
+  --code-token-string-expression: #7a3b00;
+  --code-token-comment: #53675b;
+  --code-token-function: #0a5c37;
+  --code-token-constant: #6b2a63;
+  --code-token-parameter: #12241a;
+  --code-token-punctuation: #3b5145;
+  --code-token-link: #7a3b00;
 }
 
-html {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
-
-body {
-  background-color: #0b0b0f;
-  color: #f4f4f5;
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
-}
-
-/* Use JetBrains Mono everywhere code is shown (citations, Shiki output). */
-code,
-pre,
-.shiki,
-.font-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-}
-
-/* --- Typography base: consistent heading rhythm across the app --- */
 @layer base {
-  h1, h2, h3, h4 {
-    @apply tracking-tight text-content-primary;
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-paper text-ink font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3 {
+    @apply font-display;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid #12241a;
+    outline-offset: 2px;
+  }
+
+  .on-dark :focus-visible {
+    outline-color: #ffffff;
+  }
+
+  ::selection {
+    background-color: #ffd8b0;
   }
 }
 
-/* --- Reusable component classes: single source of truth for the
-   patterns that recur across pages (buttons, inputs, cards, badges).
-   Keeps styling DRY so the whole app restyles from one place. --- */
 @layer components {
-  /* Primary action — the indigo→violet brand gradient */
-  .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 bg-brand-gradient text-white font-semibold
-           rounded-btn transition-all duration-200 hover:opacity-90 hover:shadow-brand-glow
-           disabled:opacity-40 disabled:hover:shadow-none disabled:cursor-not-allowed;
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 bg-ink text-white font-semibold
+           rounded-md px-5 min-h-[44px] transition-[background-color,transform] duration-150
+           active:translate-y-px disabled:bg-ink-faint disabled:cursor-not-allowed;
+  }
+  @media (hover: hover) {
+    .btn:not(:disabled):hover {
+      @apply bg-forest;
+    }
   }
 
-  /* Secondary / quiet text button */
-  .btn-ghost {
-    @apply inline-flex items-center gap-1.5 text-content-muted hover:text-content-primary
-           transition-colors;
+  .btn-quiet {
+    @apply inline-flex items-center gap-2 font-semibold text-ink rounded-md px-3 min-h-[40px]
+           border border-ink/25 bg-paper transition-colors duration-150;
+  }
+  @media (hover: hover) {
+    .btn-quiet:not(:disabled):hover {
+      @apply border-ink bg-bar;
+    }
   }
 
-  /* Soft brand "chip" button (e.g. View Execution Flow) */
-  .btn-soft {
-    @apply inline-flex items-center gap-1.5 text-brand-400 hover:text-content-primary
-           bg-brand/10 hover:bg-brand/20 border border-brand/25 rounded-lg transition-colors;
+  .link {
+    @apply font-semibold underline underline-offset-[3px] decoration-ink/35;
   }
-
-  /* Input / textarea shell with brand focus ring + glow */
-  .input-shell {
-    @apply bg-surface border border-edge-subtle rounded-btn transition-all
-           focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/10
-           focus-within:shadow-brand-glow;
-  }
-
-  /* Elevated surface card */
-  .surface-card {
-    @apply bg-surface border border-edge-subtle rounded-card;
-  }
-
-  /* Base pill badge — pair with a color variant utility */
-  .badge {
-    @apply inline-flex items-center text-xs font-medium px-2.5 py-1 rounded-pill border;
-  }
-  .badge-brand {
-    @apply bg-brand/15 text-brand-400 border-brand/30;
-  }
-  .badge-neutral {
-    @apply bg-surface text-content-secondary border-edge-subtle;
-  }
-
-  /* Inline error/danger callout — single source of truth for error states */
-  .alert-error {
-    @apply text-accent-red bg-accent-red/10 border border-accent-red/20 rounded-lg;
+  @media (hover: hover) {
+    .link:hover {
+      @apply decoration-ink;
+    }
   }
 }
 
-/* Brand-tinted selection + scrollbars for a cohesive feel. */
-::selection {
-  background-color: rgba(99, 102, 241, 0.3);
+/* --- The printout ------------------------------------------------------- */
+
+.sheet-lines {
+  width: max-content;
+  min-width: 100%;
+  font-family: "Sometype Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-ligatures: none;
+  tab-size: 2;
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background-color: #2a2a3a;
-  border-radius: 9999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background-color: #3a3a4f;
+.sheet-line {
+  display: grid;
+  grid-template-columns: var(--gutter, 3.5rem) 1fr;
+  background-color: #ffffff;
 }
 
-/* Shiki Syntax Highlighting Customizations */
-.show-line-numbers .shiki code {
-  counter-reset: step;
-  counter-increment: step 0;
+/* Stripes come in threes, like the real paper, and follow the line number so
+   the same line always sits on the same stripe. */
+.sheet-line.bar {
+  background-color: #e4f2e1;
 }
 
-.show-line-numbers .shiki .line::before {
-  content: counter(step);
-  counter-increment: step;
-  width: 1.5rem;
-  margin-right: 1.5rem;
-  display: inline-block;
+.sheet-no {
+  position: sticky;
+  left: 0;
+  background-color: inherit;
+  padding-right: 1em;
   text-align: right;
-  color: #6e7681;
+  color: #53675b;
+  user-select: none;
 }
 
-/* Remove default pre background to let our container handle it */
-.shiki {
-  background-color: transparent !important;
-  margin: 0 !important;
+.sheet-code {
+  white-space: pre;
+  padding-right: 2rem;
 }
 
-/* Interactive citations — briefly highlight referenced lines in the File Viewer */
-.shiki .line.line-highlight {
-  display: block;
-  background-color: rgba(99, 102, 241, 0.18);
-  box-shadow: inset 2px 0 0 #6366f1;
-  transition: background-color 0.4s ease;
+.sheet-gap {
+  padding: 0.5rem 0 0.5rem var(--gutter, 3.5rem);
+  background-color: #ffffff;
+  color: #53675b;
 }
+
+/* The pen stroke. It grows from the left when a line is cited and stops where
+   the text stops, like a real one. */
+.pen {
+  background: linear-gradient(#ffa552, #ffa552) no-repeat 0 50% / 0% 84%;
+  margin: 0 -0.3em;
+  padding: 0.3em 0.3em;
+}
+
+.marked .pen {
+  background-size: 100% 84%;
+  transition: background-size 260ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition-delay: calc(var(--stroke, 0) * 26ms);
+}
+
+.sheet-line.marked .sheet-no {
+  color: #12241a;
+  font-weight: 700;
+}
+
+/* Lines the reader picked, rather than an answer: a bar, not the pen. */
+.sheet-line.picked .sheet-no {
+  background-color: #12241a;
+  color: #ffffff;
+}
+
+/* The numbered mark after a sentence. */
+.cite {
+  display: inline-block;
+  min-width: 1.35em;
+  margin-left: 0.2em;
+  padding: 0 0.35em;
+  background-color: #ffd8b0;
+  color: #12241a;
+  font-size: 0.8125em;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  vertical-align: 0.12em;
+}
+.cite-open { background-color: #ffa552; }
+@media (hover: hover) {
+  button.cite:hover, button:hover > .cite { background-color: #ffa552; }
+}
+
+.tok-k { color: var(--code-token-keyword); }
+.tok-s { color: var(--code-token-string); }
+.tok-c { color: var(--code-token-comment); }
+.tok-f { color: var(--code-token-function); }
+.tok-n { color: var(--code-token-constant); }
+
+/* Comments and names need full ink once the pen is behind them. */
+.marked .pen > * {
+  color: #12241a !important;
+}
+
+/* Feed holes. A mask, so whatever ground is behind the paper shows through. */
+.feed-holes {
+  background-color: #ffffff;
+  -webkit-mask: radial-gradient(circle at center, transparent 5.5px, #000 6px) 0 0 / 100% 34px;
+  mask: radial-gradient(circle at center, transparent 5.5px, #000 6px) 0 0 / 100% 34px;
+}
+
+@keyframes paper-feed {
+  from { transform: translateY(-9rem); }
+  to { transform: translateY(0); }
+}
+.paper-feed {
+  animation: paper-feed 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+/* A pen stroke that keeps moving while an answer is being written. */
+@keyframes pen-wait {
+  0% { transform: scaleX(0); transform-origin: left; }
+  50% { transform: scaleX(1); transform-origin: left; }
+  50.01% { transform: scaleX(1); transform-origin: right; }
+  100% { transform: scaleX(0); transform-origin: right; }
+}
+.pen-wait {
+  animation: pen-wait 1.8s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-feed { animation: none; }
+  .pen-wait { animation: none; opacity: 0.6; }
+  .marked .pen { transition: none; }
+}
+
+/* React Flow's zoom buttons, in the page's own style. */
+.call-path-controls.react-flow__controls {
+  box-shadow: none;
+  border: 2px solid #12241a;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.call-path-controls .react-flow__controls-button {
+  width: 36px;
+  height: 36px;
+  border-bottom: 1px solid #c3d9c1;
+  color: #12241a;
+  background: #ffffff;
+}
+.call-path-controls .react-flow__controls-button:last-child { border-bottom: 0; }
+.call-path-controls .react-flow__controls-button:hover { background: #e4f2e1; }
