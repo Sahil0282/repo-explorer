@@ -1,0 +1,465 @@
+{
+ "note": "Questions are written in plain words and never name the function that answers them. An answer counts when one of the listed pieces is found. 'tune' repos were used while improving search; 'held-out' repos were only used to score it.",
+ "repos": [
+  {
+   "repo": "expressjs/express",
+   "commit": "43fca52",
+   "split": "tune",
+   "questions": [
+    [
+     "How does the framework start accepting network connections?",
+     [
+      "lib/application.js::app.listen"
+     ]
+    ],
+    [
+     "How are nested applications attached under a URL prefix?",
+     [
+      "lib/application.js::app.use"
+     ]
+    ],
+    [
+     "How is a template file turned into HTML and sent to the client?",
+     [
+      "lib/response.js::res.render",
+      "lib/application.js::app.render",
+      "lib/view.js::View.prototype.render"
+     ]
+    ],
+    [
+     "Where are the default configuration values set up when an application is created?",
+     [
+      "lib/application.js::app.defaultConfiguration"
+     ]
+    ],
+    [
+     "How is the client IP address worked out behind a reverse proxy?",
+     [
+      "lib/request.js::ip",
+      "lib/request.js::ips",
+      "lib/utils.js::exports.compileTrust"
+     ]
+    ],
+    [
+     "How does the response send the visitor to a different URL?",
+     [
+      "lib/response.js::res.redirect"
+     ]
+    ],
+    [
+     "How is a cookie removed from the browser?",
+     [
+      "lib/response.js::res.clearCookie"
+     ]
+    ],
+    [
+     "How are signed cookies created?",
+     [
+      "lib/response.js::res.cookie"
+     ]
+    ],
+    [
+     "How does the library choose a reply type based on the Accept header?",
+     [
+      "lib/response.js::res.format",
+      "lib/request.js::req.accepts"
+     ]
+    ],
+    [
+     "How is a file offered to the user as an attachment?",
+     [
+      "lib/response.js::res.download",
+      "lib/response.js::res.attachment"
+     ]
+    ],
+    [
+     "How is an object serialised to a JSON string with escaping?",
+     [
+      "lib/response.js::stringify",
+      "lib/response.js::res.json"
+     ]
+    ],
+    [
+     "How does the response wrap data for cross-origin script callbacks?",
+     [
+      "lib/response.js::res.jsonp"
+     ]
+    ],
+    [
+     "How is the query string parser chosen?",
+     [
+      "lib/utils.js::exports.compileQueryParser"
+     ]
+    ],
+    [
+     "How is the entity tag generator selected?",
+     [
+      "lib/utils.js::exports.compileETag",
+      "lib/utils.js::createETagGenerator"
+     ]
+    ],
+    [
+     "How does the template lookup find a file on disk?",
+     [
+      "lib/view.js::View.prototype.lookup",
+      "lib/view.js::View.prototype.resolve",
+      "lib/view.js::View"
+     ]
+    ],
+    [
+     "How are errors reported when nobody handles them?",
+     [
+      "lib/application.js::logerror",
+      "lib/application.js::app.handle"
+     ]
+    ],
+    [
+     "How is a request handed to the router with a fallback handler?",
+     [
+      "lib/application.js::app.handle"
+     ]
+    ],
+    [
+     "Where does the body length get worked out before a reply goes out?",
+     [
+      "lib/response.js::res.send"
+     ]
+    ],
+    [
+     "How do I read a request header regardless of its letter case?",
+     [
+      "lib/request.js::req.header"
+     ]
+    ],
+    [
+     "How can I tell whether a request was made over HTTPS?",
+     [
+      "lib/request.js::protocol",
+      "lib/request.js::secure"
+     ]
+    ]
+   ]
+  },
+  {
+   "repo": "Sahil0282/repo-explorer",
+   "commit": "65a0f5d",
+   "split": "tune",
+   "questions": [
+    [
+     "How is a pasted link checked before anything is downloaded?",
+     [
+      "backend/controllers/repoController.js::validateGitHubUrl",
+      "backend/controllers/repoController.js::preflightRepoCheck"
+     ]
+    ],
+    [
+     "What stops someone from opening files outside the repo?",
+     [
+      "backend/controllers/repoController.js::safePath",
+      "backend/controllers/repoController.js::getFileContent"
+     ]
+    ],
+    [
+     "How are old copies deleted so the disk doesn't fill up?",
+     [
+      "backend/controllers/repoController.js::cleanupOldRepos"
+     ]
+    ],
+    [
+     "How do progress updates reach the browser while a repo is processed?",
+     [
+      "backend/controllers/repoController.js::analysisStatus",
+      "backend/jobs.js::emit",
+      "frontend/src/lib/api.js::subscribeAnalysis"
+     ]
+    ],
+    [
+     "How are the results of two searches combined into one list?",
+     [
+      "service/vector_store.py::_reciprocal_rank_fusion",
+      "service/vector_store.py::query_collection"
+     ]
+    ],
+    [
+     "How is text converted into vectors?",
+     [
+      "service/embedder.py::embed_batch",
+      "service/embedder.py::embed_text"
+     ]
+    ],
+    [
+     "What happens when the embedding quota runs out?",
+     [
+      "service/embedder.py::embed_batch"
+     ]
+    ],
+    [
+     "How are changes in a commit matched to functions?",
+     [
+      "backend/utils/gitEvolution.js::mapChangesToFunctions"
+     ]
+    ],
+    [
+     "Where is the conversation saved so a refresh keeps it?",
+     [
+      "frontend/src/lib/chatStorage.js::saveSession",
+      "frontend/src/lib/chatStorage.js::loadSession"
+     ]
+    ],
+    [
+     "How are the boxes in the diagram positioned?",
+     [
+      "frontend/src/components/FocusMap.jsx::layoutGraph"
+     ]
+    ],
+    [
+     "How are functions found inside a source file?",
+     [
+      "backend/utils/extractFunctions.js::extractFunctionsFromFile"
+     ]
+    ],
+    [
+     "How is broken output from the AI cleaned up before it's drawn?",
+     [
+      "service/llm.py::_sanitize_flow",
+      "service/llm.py::_parse_json_response",
+      "service/llm.py::_synthesize_fallback_flow"
+     ]
+    ],
+    [
+     "How many requests can one visitor make?",
+     [
+      "backend/server.js::server.js",
+      "backend/routes/repo.js::repo.js"
+     ]
+    ],
+    [
+     "What happens when the AI service is asleep?",
+     [
+      "backend/controllers/repoController.js::runAnalysis"
+     ]
+    ]
+   ]
+  },
+  {
+   "repo": "psf/requests",
+   "commit": "76dfda3",
+   "split": "held-out",
+   "questions": [
+    [
+     "How does the library follow a server that sends it to another address?",
+     [
+      "src/requests/sessions.py::SessionRedirectMixin.resolve_redirects",
+      "src/requests/sessions.py::SessionRedirectMixin.get_redirect_target"
+     ]
+    ],
+    [
+     "When are login details dropped while moving to a different host?",
+     [
+      "src/requests/sessions.py::SessionRedirectMixin.should_strip_auth",
+      "src/requests/sessions.py::SessionRedirectMixin.rebuild_auth"
+     ]
+    ],
+    [
+     "How are settings from the session combined with settings for one call?",
+     [
+      "src/requests/sessions.py::merge_setting",
+      "src/requests/sessions.py::Session.merge_environment_settings",
+      "src/requests/sessions.py::Session.prepare_request"
+     ]
+    ],
+    [
+     "How is a user name and password turned into a header?",
+     [
+      "src/requests/auth.py::_basic_auth_str",
+      "src/requests/auth.py::HTTPBasicAuth.__call__",
+      "src/requests/auth.py::HTTPBasicAuth"
+     ]
+    ],
+    [
+     "How are files packed for upload in a form?",
+     [
+      "src/requests/models.py::RequestEncodingMixin._encode_files"
+     ]
+    ],
+    [
+     "How does it guess the text encoding when the server doesn't say?",
+     [
+      "src/requests/models.py::Response.apparent_encoding",
+      "src/requests/models.py::Response.text",
+      "src/requests/utils.py::get_encoding_from_headers"
+     ]
+    ],
+    [
+     "How are saved login details read from the user's home folder?",
+     [
+      "src/requests/utils.py::get_netrc_auth"
+     ]
+    ],
+    [
+     "Which addresses skip the proxy?",
+     [
+      "src/requests/utils.py::should_bypass_proxies",
+      "src/requests/utils.py::proxy_bypass"
+     ]
+    ],
+    [
+     "How are security certificates checked?",
+     [
+      "src/requests/adapters.py::HTTPAdapter.cert_verify"
+     ]
+    ],
+    [
+     "How do header names match no matter how they are capitalised?",
+     [
+      "src/requests/structures.py::CaseInsensitiveDict",
+      "src/requests/structures.py::CaseInsensitiveDict.__getitem__",
+      "src/requests/structures.py::CaseInsensitiveDict.__setitem__"
+     ]
+    ],
+    [
+     "How is a large download read piece by piece?",
+     [
+      "src/requests/models.py::Response.iter_content",
+      "src/requests/models.py::Response.iter_lines"
+     ]
+    ],
+    [
+     "How does it turn a bad status into an exception?",
+     [
+      "src/requests/models.py::Response.raise_for_status"
+     ]
+    ],
+    [
+     "How are cookies copied from a reply into storage?",
+     [
+      "src/requests/cookies.py::extract_cookies_to_jar"
+     ]
+    ],
+    [
+     "How is the address cleaned up and checked before sending?",
+     [
+      "src/requests/models.py::PreparedRequest.prepare_url",
+      "src/requests/utils.py::requote_uri"
+     ]
+    ],
+    [
+     "How are callbacks run after a reply arrives?",
+     [
+      "src/requests/hooks.py::dispatch_hook"
+     ]
+    ],
+    [
+     "How does it pick which transport handles an address?",
+     [
+      "src/requests/sessions.py::Session.get_adapter",
+      "src/requests/sessions.py::Session.mount"
+     ]
+    ]
+   ]
+  },
+  {
+   "repo": "axios/axios",
+   "commit": "c044b62",
+   "split": "held-out",
+   "questions": [
+    [
+     "How does the library decide between the browser and Node ways of sending?",
+     [
+      "lib/adapters/adapters.js::getAdapter",
+      "lib/adapters/adapters.js::adapters.js"
+     ]
+    ],
+    [
+     "How are functions that run before every request stored?",
+     [
+      "lib/core/InterceptorManager.js::InterceptorManager",
+      "lib/core/InterceptorManager.js::InterceptorManager.use"
+     ]
+    ],
+    [
+     "How is a running request stopped by the caller?",
+     [
+      "lib/cancel/CancelToken.js::CancelToken",
+      "lib/cancel/CancelToken.js::CancelToken.constructor",
+      "lib/helpers/composeSignals.js::composeSignals",
+      "lib/adapters/xhr.js::onCanceled"
+     ]
+    ],
+    [
+     "How are default options merged with options for one call?",
+     [
+      "lib/core/mergeConfig.js::mergeConfig"
+     ]
+    ],
+    [
+     "How are query parameters added to an address?",
+     [
+      "lib/helpers/buildURL.js::buildURL"
+     ]
+    ],
+    [
+     "When does a reply count as a failure?",
+     [
+      "lib/core/settle.js::settle",
+      "lib/defaults/index.js::defaults.validateStatus"
+     ]
+    ],
+    [
+     "How is the outgoing body converted before it is sent?",
+     [
+      "lib/defaults/index.js::transformRequest",
+      "lib/core/transformData.js::transformData"
+     ]
+    ],
+    [
+     "How does it protect against forged cross-site requests?",
+     [
+      "lib/helpers/resolveConfig.js::resolveConfig",
+      "lib/helpers/resolveConfig.js::readCookie"
+     ]
+    ],
+    [
+     "How is upload speed worked out?",
+     [
+      "lib/helpers/speedometer.js::speedometer",
+      "lib/helpers/speedometer.js::push"
+     ]
+    ],
+    [
+     "Which hosts are reached without a proxy?",
+     [
+      "lib/helpers/shouldBypassProxy.js::shouldBypassProxy",
+      "lib/helpers/proxyFromEnv.js::shouldProxy"
+     ]
+    ],
+    [
+     "How are secrets hidden when an error is logged?",
+     [
+      "lib/core/AxiosError.js::redactConfig",
+      "lib/core/buildFullPath.js::redactSensitiveURLParts"
+     ]
+    ],
+    [
+     "How is a nested object turned into form fields?",
+     [
+      "lib/helpers/toFormData.js::toFormData"
+     ]
+    ],
+    [
+     "How are raw header lines from the server turned into an object?",
+     [
+      "lib/helpers/parseHeaders.js::parseHeaders"
+     ]
+    ],
+    [
+     "How are progress events limited so they don't fire too often?",
+     [
+      "lib/helpers/throttle.js::throttle",
+      "lib/helpers/progressEventReducer.js::progressEventReducer"
+     ]
+    ]
+   ]
+  }
+ ]
+}
