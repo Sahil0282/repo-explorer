@@ -1,70 +1,91 @@
-# embedder.py
-# This file has ONE job — convert text to vectors, via the Gemini embedding API.
-#
-# Why an API instead of a local sentence-transformers model: local embedding
-# needs torch + a ~90MB model in memory, which OOM-kills small (512MB) free
-# hosts mid-indexing. The hosted API needs ~zero RAM, indexes a repo in
-# seconds instead of minutes, and is free at this scale.
+"""Turns text into vectors with Gemini's embedding API.
 
-import os
+A hosted model rather than a local one: sentence-transformers needs torch in
+memory, which a 512 MB free host cannot hold.
+"""
+import hashlib
+import threading
 import time
+from functools import lru_cache
+from pathlib import Path
 
-import google.generativeai as genai
-from dotenv import load_dotenv
+import numpy as np
+from google import genai
+from google.genai import errors, types
 
-load_dotenv(override=True)
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+from settings import EMBED_DIMS, EMBED_MODEL, GEMINI_API_KEY
 
-EMBED_MODEL = "models/gemini-embedding-001"
+MAX_CHARS = 6000
+# The free tier counts every text in a batch as one of its 100 a minute.
+BATCH = 90
+QUOTA_WAIT_SECONDS = 62
+MAX_RETRIES = 4
 
-# The embedding model caps input length; long function bodies get truncated.
-# 8000 chars ~= 2000 tokens, matching the model's input limit.
-MAX_CHARS = 8000
-
-# Free tier allows 100 embed requests/min and each text in a batch counts as
-# one request — stay under it per batch and wait out the window on 429.
-BATCH_LIMIT = 90
-QUOTA_WAIT_SECONDS = 65
-MAX_RETRIES = 5
+# Vectors for the ready-made repos, shipped with the code (see prebuild.py).
+PREBUILT = Path(__file__).parent / "prebuilt_vectors.npz"
 
 
-def embed_text(text: str) -> list[float]:
-    """
-    Takes a single string (a user's question), returns its vector.
-    task_type retrieval_query optimizes the vector for searching documents.
-    """
-    result = genai.embed_content(
+_client = None
+_client_lock = threading.Lock()
+
+
+def client() -> genai.Client:
+    """One client for everyone. The lock matters: when two first requests each
+    made their own, the one thrown away closed in the middle of a call."""
+    global _client
+    with _client_lock:
+        if _client is None:
+            _client = genai.Client(api_key=GEMINI_API_KEY)
+        return _client
+
+
+def text_hash(text: str) -> str:
+    return hashlib.sha1(f"{EMBED_MODEL}:{EMBED_DIMS}:{text}".encode()).hexdigest()[:20]
+
+
+@lru_cache(maxsize=1)
+def _prebuilt() -> dict:
+    if not PREBUILT.exists():
+        return {}
+    data = np.load(PREBUILT, allow_pickle=False)
+    return dict(zip(data["hashes"].tolist(), data["vectors"].astype(np.float32)))
+
+
+def prebuilt_vector(content_hash: str):
+    return _prebuilt().get(content_hash)
+
+
+def _embed(texts: list[str], task: str) -> np.ndarray:
+    result = client().models.embed_content(
         model=EMBED_MODEL,
-        content=text[:MAX_CHARS],
-        task_type="retrieval_query",
+        contents=[t[:MAX_CHARS] for t in texts],
+        config=types.EmbedContentConfig(
+            task_type=task, output_dimensionality=EMBED_DIMS,
+            # A question can fall back to keywords, so it doesn't wait long.
+            http_options=types.HttpOptions(timeout=10_000 if task == "RETRIEVAL_QUERY" else 60_000),
+        ),
     )
-    return result["embedding"]
+    vectors = np.array([e.values for e in result.embeddings], dtype=np.float32)
+    # Shortened vectors come back unnormalised.
+    return vectors / np.clip(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9, None)
 
 
-def embed_batch(texts: list[str]) -> list[list[float]]:
-    """
-    Takes a list of strings (code chunks), returns a list of vectors.
-    Batched into API-limit-sized calls; task_type retrieval_document
-    optimizes the vectors for being searched against.
-    """
-    vectors = []
-    for i in range(0, len(texts), BATCH_LIMIT):
-        batch = [t[:MAX_CHARS] for t in texts[i:i + BATCH_LIMIT]]
+@lru_cache(maxsize=512)
+def embed_question(text: str) -> np.ndarray:
+    return _embed([text], "RETRIEVAL_QUERY")[0]
+
+
+def embed_documents(texts: list[str]):
+    """Yields (start index, vectors) batch by batch, waiting out the quota."""
+    for start in range(0, len(texts), BATCH):
+        batch = texts[start:start + BATCH]
         for attempt in range(MAX_RETRIES):
             try:
-                result = genai.embed_content(
-                    model=EMBED_MODEL,
-                    content=batch,
-                    task_type="retrieval_document",
-                )
-                vectors.extend(result["embedding"])
+                yield start, _embed(batch, "RETRIEVAL_DOCUMENT")
                 break
-            except Exception as e:
-                # Per-minute quota exhausted — wait for the window to reset.
-                if "429" in str(e) and attempt < MAX_RETRIES - 1:
-                    print(f"Embed quota hit, waiting {QUOTA_WAIT_SECONDS}s "
-                          f"(batch {i // BATCH_LIMIT + 1}, attempt {attempt + 1})")
-                    time.sleep(QUOTA_WAIT_SECONDS)
-                else:
+            except errors.APIError as error:
+                daily = "PerDay" in str(error)
+                if error.code != 429 or daily or attempt == MAX_RETRIES - 1:
                     raise
-    return vectors
+                print(f"Embedding quota reached, waiting {QUOTA_WAIT_SECONDS}s")
+                time.sleep(QUOTA_WAIT_SECONDS)
