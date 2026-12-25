@@ -2,46 +2,32 @@ const fs = require('fs')
 const path = require('path')
 
 const IGNORE = new Set([
-  'node_modules', '.git', '.next', 'dist',
-  'build', '.cache', 'coverage'
+  'node_modules', '.git', '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache', '.vscode', '.idea',
+  'dist', 'build', 'out', 'coverage', 'vendor', 'target',
+  '__pycache__', '.venv', 'venv', '.mypy_cache', '.pytest_cache', '.gradle', 'Pods', '.DS_Store',
 ])
 
 function buildFileTree(dirPath, relativePath = '') {
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true })
   const result = []
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    // A symlink could point anywhere on the server, so it is never followed.
+    if (IGNORE.has(entry.name) || entry.isSymbolicLink()) continue
 
-  for (const entry of entries) {
-    if (IGNORE.has(entry.name)) continue
-
-    const fullPath = path.join(dirPath, entry.name)
-    const relPath = path.join(relativePath, entry.name)
-
+    const relPath = relativePath ? `${relativePath}/${entry.name}` : entry.name
     if (entry.isDirectory()) {
-      result.push({
-        type: 'folder',
-        name: entry.name,
-        path: relPath,
-        children: buildFileTree(fullPath, relPath)
-      })
-    } else {
-      result.push({
-        type: 'file',
-        name: entry.name,
-        path: relPath
-      })
+      const children = buildFileTree(path.join(dirPath, entry.name), relPath)
+      if (children.length) result.push({ type: 'folder', name: entry.name, path: relPath, children })
+    } else if (entry.isFile()) {
+      result.push({ type: 'file', name: entry.name, path: relPath })
     }
   }
-
   return result
 }
 
-function countFiles(tree) {
-  let count = 0
-  for (const node of tree) {
-    if (node.type === 'file') count++
-    else if (node.type === 'folder') count += countFiles(node.children)
-  }
-  return count
+function listFiles(tree) {
+  return tree.flatMap((node) => (node.type === 'file' ? [node.path] : listFiles(node.children)))
 }
 
-module.exports = { buildFileTree, countFiles }
+const countFiles = (tree) => listFiles(tree).length
+
+module.exports = { buildFileTree, listFiles, countFiles }
