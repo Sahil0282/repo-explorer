@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { BASE } from '../lib/base'
 
 // If something in the page breaks, say so and offer a way back.
 export default class ErrorBoundary extends Component {
@@ -21,7 +22,7 @@ export default class ErrorBoundary extends Component {
           <p className="mt-5 text-[1.125rem] leading-relaxed">Your questions are saved in this browser. Reloading usually fixes it.</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button type="button" className="btn" onClick={() => window.location.reload()}>Reload</button>
-            <a href="/" className="btn-quiet min-h-[44px]">Go to the home page</a>
+            <a href={BASE || '/'} className="btn-quiet min-h-[44px]">Go to the home page</a>
           </div>
         </div>
       </main>

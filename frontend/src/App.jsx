@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import ErrorBoundary from './components/ErrorBoundary'
 import LandingPage from './pages/LandingPage'
 import NotFoundPage from './pages/NotFoundPage'
+import { BASE } from './lib/base'
 import { recentRepos } from './lib/chatStorage'
 import { repoPath } from './lib/repo'
 
@@ -19,7 +20,7 @@ function OldAddress() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <BrowserRouter>
+      <BrowserRouter basename={BASE || '/'}>
         <Suspense fallback={<div className="min-h-screen bg-paper" />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />

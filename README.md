@@ -6,7 +6,7 @@
 
 Paste a public GitHub link and ask questions in plain English. Every statement in the answer points to the exact lines that prove it.
 
-[**Try it**](https://repo-explorer-one.vercel.app) · [How it works](#how-it-works) · [Retrieval benchmark](#retrieval-benchmark) · [Run it yourself](#run-it-yourself)
+[**Try it**](https://www.sahildhawane.in/repo-explorer) · [How it works](#how-it-works) · [Retrieval benchmark](#retrieval-benchmark) · [Run it yourself](#run-it-yourself)
 
 </div>
 
@@ -126,10 +126,12 @@ cd service && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python 
 | Service | Setting | Why |
 |---|---|---|
 | Site | `VITE_API_URL` | The backend's address. Read when the site is built. |
-| Backend | `CORS_ORIGIN` | The site's address, without a slash at the end. |
+| Backend | `CORS_ORIGIN` | The site's addresses, separated by commas, without a slash at the end. |
 | Backend | `AI_SERVICE_URL` | The AI service's address. |
 | Backend and AI service | `AI_SERVICE_TOKEN` | The same long random value on both. **Without it, anyone who finds the AI service can use your Gemini quota.** |
 | AI service | `GEMINI_API_KEY` | Your key. |
+
+The site has two addresses and works the same at both: [sahildhawane.in/repo-explorer](https://www.sahildhawane.in/repo-explorer), where the portfolio passes requests on to it, and [repo-explorer-one.vercel.app](https://repo-explorer-one.vercel.app). The path is set once, in `frontend/src/lib/base.js`; the build goes into a folder of that name, and routes start after whichever address the page was opened at. Both must be in `CORS_ORIGIN`.
 
 Optional: `GITHUB_TOKEN` on the backend for a higher GitHub limit, and `GEMINI_MODEL`, `GEMINI_BACKUP_MODEL` and `EMBED_BUDGET` on the AI service.
 

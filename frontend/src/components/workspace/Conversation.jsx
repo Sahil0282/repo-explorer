@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Answer from './Answer'
 import Composer from './Composer'
+import { BASE } from '../../lib/base'
 import { fileName, repoLabel, repoPath } from '../../lib/repo'
 
 // Shown until the introduction has questions about this very repo.
@@ -60,7 +61,7 @@ function ShareButton({ repoName, question }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.origin + repoPath(repoName, question))
+      await navigator.clipboard.writeText(window.location.origin + BASE + repoPath(repoName, question))
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch { /* the clipboard is blocked: nothing to report but no change */ }

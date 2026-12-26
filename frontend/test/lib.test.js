@@ -1,5 +1,6 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { BASE, baseOf } from '../src/lib/base.js'
 import { readCitations } from '../src/lib/citations.js'
 import { normalizeRepoUrl, repoLabel, repoPath, repoUrlProblem } from '../src/lib/repo.js'
 
@@ -18,6 +19,12 @@ const sources = [
   { file: 'b.js', name: 'two', kind: 'function', startLine: 1, endLine: 5 },
 ]
 const lines = (text) => readCitations(text, sources).notes.map((n) => `${n.file}:${n.startLine}-${n.endLine}`)
+
+test('routes start after the path the site was opened at', () => {
+  for (const path of ['/repo-explorer', '/repo-explorer/', '/repo-explorer/r/expressjs/express']) assert.equal(baseOf(path), '/repo-explorer')
+  for (const path of ['/', '/r/expressjs/express', '/repo-explorers', '/r/repo-explorer/x']) assert.equal(baseOf(path), '')
+  assert.equal(BASE, '')
+})
 
 test('marks become numbered notes, and repeats share a number', () => {
   const { markdown, notes } = readCitations('First [1:12-14]. Again [1:12-14, 2:3].', sources)
